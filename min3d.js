@@ -1,3 +1,9 @@
+// Minimal3D by yuewT2 (aka tad)
+// Support these guys...
+// eXtreme studios: https://discord.gg/wEWksn9p39
+// D7 Studios: https://discord.gg/TaPe4azKUZ
+// Warpdrive console: https://discord.gg/Xzhyttan6w
+
 (async function (Scratch) {
 	'use strict';
 
@@ -6,7 +12,6 @@
 	let screenNativeSize = Scratch.renderer.getNativeSize();
 
 	// LIBRARIES
-
 	const THREE = await import("https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js");
 
 	// CANVAS SETUP
@@ -17,10 +22,6 @@
 	const renderer = Scratch.vm.renderer;
 	const runtime = Scratch.vm.runtime;
 
-	const canvas = document.createElement("canvas");
-	canvas.width = screenNativeSize[0];
-	canvas.height = screenNativeSize[1];
-
 	const Skin = renderer.exports.Skin;
 
 	class NewCanvasSkin extends Skin {
@@ -28,13 +29,12 @@
 			super(id, renderer);
 			const gl = renderer.gl;
 			const texture = gl.createTexture();
-			gl.bindTexture(gl.TEXTURE_2D, texture);
 			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
 			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
 			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
 			this._texture = texture;
-			this._rotationCenter = [240, 180];
+			this._rotationCenter = [(screenNativeSize[0] / 2), (screenNativeSize[1] / 2)];
 		}
 		dispose() {
 			if (this._texture) {
@@ -44,7 +44,7 @@
 			super.dispose();
 		}
 		get size() {
-			return [480, 360];
+			return [screenNativeSize[0], screenNativeSize[1]];
 		}
 		getTexture(scale) {
 			return this._texture || super.getTexture();
@@ -52,7 +52,7 @@
 		setContent(textureData) {
 			const gl = this._renderer.gl;
 			gl.bindTexture(gl.TEXTURE_2D, this._texture);
-			gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+			gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, textureData);
 			this.emitWasAltered();
 		}
 	}
@@ -103,6 +103,7 @@
 	let materials = new Map();
 	let textures = new Map();
 	let lights = new Map();
+	let shaders = new Map();
 
 	// REDRAWING
 	function redraw() {
@@ -203,6 +204,105 @@
 							Z: { type: Scratch.ArgumentType.NUMBER, defaultValue: '0' }
 						}
 					},
+					{
+						opcode: 'createcube',
+						blockType: Scratch.BlockType.COMMAND,
+						text: 'create cube [OBJECT] with material [MATERIAL]',
+						arguments: {
+							OBJECT: { type: Scratch.ArgumentType.STRING, defaultValue: 'Cube' },
+							MATERIAL: { type: Scratch.ArgumentType.STRING, defaultValue: 'Material' }
+						}
+					},
+					{ blockType: Scratch.BlockType.LABEL, text: "shaders" },
+					{
+						opcode: 'createshader',
+						blockType: Scratch.BlockType.COMMAND,
+						text: 'create shader [SHADER]',
+						arguments: {
+							SHADER: { type: Scratch.ArgumentType.STRING }
+						}
+					},
+					{
+						opcode: 'uploadglsl',
+						blockType: Scratch.BlockType.COMMAND,
+						text: 'set [SHADERTYPE] of [SHADER] code [CODE]',
+						arguments: {
+							SHADERTYPE: { type: Scratch.ArgumentType.STRING, menu: 'SHADER_TYPE' },
+							SHADER: { type: Scratch.ArgumentType.STRING },
+							CODE: { type: Scratch.ArgumentType.STRING }
+						}
+					},
+					{
+						opcode: 'creatematerial',
+						blockType: Scratch.BlockType.COMMAND,
+						text: 'create material [MATERIAL] with shader [SHADER]',
+						arguments: {
+							MATERIAL: { type: Scratch.ArgumentType.STRING },
+							SHADER: { type: Scratch.ArgumentType.STRING }
+						}
+					},
+					{
+						opcode: 'setuniform',
+						blockType: Scratch.BlockType.COMMAND,
+						text: 'set [TYPE] uniform [UNIFORM] of material [MATERIAL] to [VALUE]',
+						arguments: {
+							TYPE: {
+								type: Scratch.ArgumentType.STRING,
+								menu: 'UNIFORM_TYPES'
+							},
+							UNIFORM: {
+								type: Scratch.ArgumentType.STRING,
+								defaultValue: 'time'
+							},
+							MATERIAL: {
+								type: Scratch.ArgumentType.STRING,
+								defaultValue: 'MyMaterial'
+							},
+							VALUE: {
+								type: Scratch.ArgumentType.STRING,
+								defaultValue: '0'
+							}
+						}
+					},
+					{
+						opcode: 'applymaterial',
+						blockType: Scratch.BlockType.COMMAND,
+						text: 'apply material [MATERIAL] to [OBJECT]',
+						arguments: {
+							MATERIAL: { type: Scratch.ArgumentType.STRING },
+							OBJECT: { type: Scratch.ArgumentType.STRING }
+						}
+					},
+					{
+						opcode: 'vector2',
+						blockType: Scratch.BlockType.REPORTER,
+						text: 'vector2 [x] [y]',
+						arguments: {
+							x: { type: Scratch.ArgumentType.NUMBER },
+							y: { type: Scratch.ArgumentType.NUMBER },
+						}
+					},
+					{
+						opcode: 'vector3',
+						blockType: Scratch.BlockType.REPORTER,
+						text: 'vector3 [x] [y] [z]',
+						arguments: {
+							x: { type: Scratch.ArgumentType.NUMBER },
+							y: { type: Scratch.ArgumentType.NUMBER },
+							z: { type: Scratch.ArgumentType.NUMBER },
+						}
+					},
+					{
+						opcode: 'vector4',
+						blockType: Scratch.BlockType.REPORTER,
+						text: 'vector4 [x] [y] [z] [w]',
+						arguments: {
+							x: { type: Scratch.ArgumentType.NUMBER },
+							y: { type: Scratch.ArgumentType.NUMBER },
+							z: { type: Scratch.ArgumentType.NUMBER },
+							w: { type: Scratch.ArgumentType.NUMBER },
+						}
+					},
 					{ blockType: Scratch.BlockType.LABEL, text: "logic" },
 					{
 						opcode: 'startTick',
@@ -220,7 +320,9 @@
 					CAMERA_SETTINGS: { acceptReporters: true, items: ['fov', 'near', 'far'] },
 					CAMERA_TRANSFORMS: { acceptReporters: true, items: ['position', 'rotation'] },
 					OBJECT_TRANSFORMS: { acceptReporters: true, items: ['position', 'rotation', 'scale'] },
-					AXIS: { acceptReporters: true, items: ['x', 'y', 'z'] }
+					AXIS: { acceptReporters: true, items: ['x', 'y', 'z'] },
+					SHADER_TYPE: { acceptReporters: true, items: ['fragment', 'vertex'] },
+					UNIFORM_TYPES: { acceptReporters: true, items: ['float', 'vec2', 'vec3', 'vec4', 'texture'] },
 				}
 			};
 		}
@@ -230,6 +332,7 @@
 			textures.clear();
 			materials.clear();
 			lights.clear();
+			shaders.clear();
 
 			scene.traverse(function (child) {
 				if (child.geometry) child.geometry.dispose();
@@ -344,16 +447,101 @@
 			const X = args.X;
 			const Y = args.Y;
 			const Z = args.Z;
-			if(TRANSFORM === 'position'){
+			if (TRANSFORM === 'position') {
 				OBJECT.position.x += X;
 				OBJECT.position.y += Y;
 				OBJECT.position.z += Z;
 			}
-			else if(TRANSFORM === 'rotation'){
+			else if (TRANSFORM === 'rotation') {
 				OBJECT.rotation.x += toRadians(X);
 				OBJECT.rotation.y += toRadians(Y);
 				OBJECT.rotation.z += toRadians(Z);
 			}
+		}
+
+		// OBJECTS
+		createcube(args) {
+			const OBJECT = args.OBJECT;
+			const MATERIAL = materials.get(args.MATERIAL);
+
+			const GEOMETRY = new THREE.BoxGeometry(1, 1, 1);
+			const CUBE = new THREE.Mesh(GEOMETRY, MATERIAL);
+
+			CUBE.name = OBJECT;
+
+			scene.add(CUBE);
+			objects.set(OBJECT, CUBE);
+		}
+
+		// SHADERS
+		createshader(args) {
+			shaders.set(args.SHADER, {
+				vertex: '',
+				fragment: '',
+				uniforms: {}
+			});
+		}
+		uploadglsl(args) {
+			const SHADER = shaders.get(args.SHADER);
+
+			if (args.SHADERTYPE === 'fragment') {
+				SHADER.fragment = args.CODE;
+			} else {
+				SHADER.vertex = args.CODE;
+			}
+		}
+		creatematerial(args) {
+			const SHADER = shaders.get(args.SHADER);
+			if (!SHADER) return;
+
+			const MATERIAL = new THREE.ShaderMaterial({
+				vertexShader: SHADER.vertex,
+				fragmentShader: SHADER.fragment,
+				uniforms: {}
+			});
+
+			materials.set(args.MATERIAL, MATERIAL);
+		}
+
+		applymaterial(args) {
+			const MATERIAL = materials.get(args.MATERIAL);
+			const OBJECT = objects.get(args.OBJECT);
+
+			if (!MATERIAL || !OBJECT) return;
+
+			OBJECT.material = MATERIAL;
+		}
+
+		setuniform(args) {
+			const MATERIAL = materials.get(args.MATERIAL);
+
+			const UNIFORM = MATERIAL.uniforms[args.UNIFORM];
+
+			switch (args.TYPE) {
+				case 'float':
+					UNIFORM.value = Scratch.Cast.toNumber(args.VALUE);
+					break;
+
+				case 'vec2':
+				case 'vec3':
+				case 'vec4':
+					UNIFORM.value = args.VALUE;
+					break;
+
+				case 'texture':
+					UNIFORM.value = textures.get(args.VALUE);
+					break;
+			}
+		}
+
+		vector2(args) {
+			return new THREE.Vector2(args.x, args.y);
+		}
+		vector3(args) {
+			return new THREE.Vector3(args.x, args.y, args.z);
+		}
+		vector4(args) {
+			return new THREE.Vector4(args.x, args.y, args.z, args.w);
 		}
 
 		// TICKS
