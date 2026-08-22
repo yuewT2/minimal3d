@@ -3,6 +3,8 @@
 
 	if (!Scratch.extensions.unsandboxed) throw new Error('min3d must be ran unsandboxed!');
 
+	let screenNativeSize = Scratch.renderer.getNativeSize();
+
 	// LIBRARIES
 
 	const THREE = await import("https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js");
@@ -16,8 +18,8 @@
 	const runtime = Scratch.vm.runtime;
 
 	const canvas = document.createElement("canvas");
-	canvas.width = 480;
-	canvas.height = 360;
+	canvas.width = screenNativeSize[0];
+	canvas.height = screenNativeSize[1];
 
 	const Skin = renderer.exports.Skin;
 
@@ -90,8 +92,6 @@
 	function toDegrees(radians) { return radians * (180 / Math.PI) }
 
 	// THREE.JS SETUP
-	let screenNativeSize = Scratch.renderer.getNativeSize();
-
 	const scene = new THREE.Scene();
 	const threeRenderer = new THREE.WebGLRenderer({ antialias: true });
 	const camera = new THREE.PerspectiveCamera( 75, screenNativeSize[0] / screenNativeSize[1], 0.1, 1000 );
