@@ -87,16 +87,15 @@
 	}
 
 	// UTILITY BLOCKS
-
 	function toRadians(degrees) { return degrees * (Math.PI / 180) }
 	function toDegrees(radians) { return radians * (180 / Math.PI) }
 
 	// THREE.JS SETUP
 	const scene = new THREE.Scene();
 	const threeRenderer = new THREE.WebGLRenderer({ antialias: true });
-	const camera = new THREE.PerspectiveCamera( 75, screenNativeSize[0] / screenNativeSize[1], 0.1, 1000 );
-	
-	threeRenderer.setSize( screenNativeSize[0], screenNativeSize[1] );
+	const camera = new THREE.PerspectiveCamera(75, screenNativeSize[0] / screenNativeSize[1], 0.1, 1000);
+
+	threeRenderer.setSize(screenNativeSize[0], screenNativeSize[1]);
 	threeRenderer.setClearAlpha(0);
 
 	// SCENE SETUP
@@ -120,7 +119,13 @@
 			return {
 				id: 'min3d',
 				name: 'min3d',
+				color1: '#75829e',
 				blocks: [
+					{
+						opcode: 'resetscene',
+						blockType: Scratch.BlockType.COMMAND,
+						text: 'dispose everything'
+					},
 					{
 						opcode: 'cameraperspectivesettings',
 						blockType: Scratch.BlockType.COMMAND,
@@ -131,13 +136,13 @@
 						}
 					},
 					{
-						opcode: 'setcameraposition',
+						opcode: 'setcameratransformxyz',
 						blockType: Scratch.BlockType.COMMAND,
-						text: 'set camera position [AXIS] [POSITION]',
+						text: 'set camera [TRANSFORM] [AXIS] [VALUE]',
 						arguments: {
-							OBJECT: { type: Scratch.ArgumentType.STRING, menu: 'OBJECT' },
+							TRANSFORM: { type: Scratch.ArgumentType.STRING, menu: 'CAMERA_TRANSFORMS' },
 							AXIS: { type: Scratch.ArgumentType.STRING, menu: 'AXIS' },
-							POSITION: { type: Scratch.ArgumentType.NUMBER, defaultValue: '0' }
+							VALUE: { type: Scratch.ArgumentType.NUMBER, defaultValue: '0' }
 						}
 					},
 					{
@@ -145,31 +150,33 @@
 						blockType: Scratch.BlockType.COMMAND,
 						text: 'set camera [TRANSFORM] [X] [Y] [Z]',
 						arguments: {
-							TRANSFORM: { type: Scratch.ArgumentType.STRING, menu: 'CAMERA_TRANSFORMS'},
+							TRANSFORM: { type: Scratch.ArgumentType.STRING, menu: 'CAMERA_TRANSFORMS' },
 							X: { type: Scratch.ArgumentType.NUMBER, defaultValue: '0' },
 							Y: { type: Scratch.ArgumentType.NUMBER, defaultValue: '0' },
 							Z: { type: Scratch.ArgumentType.NUMBER, defaultValue: '0' }
 						}
 					},
 					{
-						opcode: 'changecameraposition',
+						opcode: 'changecameratransform',
 						blockType: Scratch.BlockType.COMMAND,
-						text: 'change camera position [POSITIONX] [POSITIONY] [POSITIONZ]',
+						text: 'change camera [TRANSFORM] [X] [Y] [Z]',
 						arguments: {
-							POSITIONX: { type: Scratch.ArgumentType.NUMBER, defaultValue: '0' },
-							POSITIONY: { type: Scratch.ArgumentType.NUMBER, defaultValue: '0' },
-							POSITIONZ: { type: Scratch.ArgumentType.NUMBER, defaultValue: '0' }
+							TRANSFORM: { type: Scratch.ArgumentType.STRING, menu: 'CAMERA_TRANSFORMS' },
+							X: { type: Scratch.ArgumentType.NUMBER, defaultValue: '0' },
+							Y: { type: Scratch.ArgumentType.NUMBER, defaultValue: '0' },
+							Z: { type: Scratch.ArgumentType.NUMBER, defaultValue: '0' }
 						}
 					},
-					
+
 					{
-						opcode: 'setposition',
+						opcode: 'setpositiontransformxyz',
 						blockType: Scratch.BlockType.COMMAND,
-						text: 'set [OBJECT] position [AXIS] [POSITION]',
+						text: 'set [OBJECT] [TRANSFORM] [AXIS] [VALUE]',
 						arguments: {
 							OBJECT: { type: Scratch.ArgumentType.STRING },
+							TRANSFORM: { type: Scratch.ArgumentType.STRING, menu: 'OBJECT_TRANSFORMS' },
 							AXIS: { type: Scratch.ArgumentType.STRING, menu: 'AXIS' },
-							POSITION: { type: Scratch.ArgumentType.NUMBER, defaultValue: '0' }
+							VALUE: { type: Scratch.ArgumentType.NUMBER, defaultValue: '0' }
 						}
 					},
 					{
@@ -178,21 +185,22 @@
 						text: 'set [OBJECT] [TRANSFORM] [X] [Y] [Z]',
 						arguments: {
 							OBJECT: { type: Scratch.ArgumentType.STRING },
-							TRANSFORM: { type: Scratch.ArgumentType.STRING, menu: 'OBJECT_TRANSFORMS'},
+							TRANSFORM: { type: Scratch.ArgumentType.STRING, menu: 'OBJECT_TRANSFORMS' },
 							X: { type: Scratch.ArgumentType.NUMBER, defaultValue: '0' },
 							Y: { type: Scratch.ArgumentType.NUMBER, defaultValue: '0' },
 							Z: { type: Scratch.ArgumentType.NUMBER, defaultValue: '0' }
 						}
 					},
 					{
-						opcode: 'changeobjectposition',
+						opcode: 'changeobjecttransform',
 						blockType: Scratch.BlockType.COMMAND,
-						text: 'change [OBJECT] position [POSITIONX] [POSITIONY] [POSITIONZ]',
+						text: 'change [OBJECT] [TRANSFORM] [X] [Y] [Z]',
 						arguments: {
 							OBJECT: { type: Scratch.ArgumentType.STRING },
-							POSITIONX: { type: Scratch.ArgumentType.NUMBER, defaultValue: '0' },
-							POSITIONY: { type: Scratch.ArgumentType.NUMBER, defaultValue: '0' },
-							POSITIONZ: { type: Scratch.ArgumentType.NUMBER, defaultValue: '0' }
+							TRANSFORM: { type: Scratch.ArgumentType.STRING, menu: 'OBJECT_TRANSFORMS' },
+							X: { type: Scratch.ArgumentType.NUMBER, defaultValue: '0' },
+							Y: { type: Scratch.ArgumentType.NUMBER, defaultValue: '0' },
+							Z: { type: Scratch.ArgumentType.NUMBER, defaultValue: '0' }
 						}
 					},
 					{ blockType: Scratch.BlockType.LABEL, text: "logic" },
@@ -210,80 +218,151 @@
 				],
 				menus: {
 					CAMERA_SETTINGS: { acceptReporters: true, items: ['fov', 'near', 'far'] },
-					CAMERA_TRANSFORMS: { acceptReporters: true, items: ['POSITION', 'ROTATION'] },
-					OBJECT_TRANSFORMS: { acceptReporters: true, items: ['POSITION', 'ROTATION', 'SCALE'] },
+					CAMERA_TRANSFORMS: { acceptReporters: true, items: ['position', 'rotation'] },
+					OBJECT_TRANSFORMS: { acceptReporters: true, items: ['position', 'rotation', 'scale'] },
 					AXIS: { acceptReporters: true, items: ['x', 'y', 'z'] }
 				}
 			};
 		}
 
-		cameraperspectivesettings(args){
+		resetscene() {
+			objects.clear();
+			textures.clear();
+			materials.clear();
+			lights.clear();
+
+			scene.traverse(function (child) {
+				if (child.geometry) child.geometry.dispose();
+
+				if (child.material) {
+					if (Array.isArray(child.material)) {
+						for (let i = 0; i < child.material.length; i++) {
+							for (let key in child.material[i]) {
+								if (child.material[i][key] && child.material[i][key].isTexture) {
+									child.material[i][key].dispose();
+								}
+							}
+							child.material[i].dispose();
+						}
+					} else {
+						for (let key in child.material) {
+							if (child.material[key] && child.material[key].isTexture) {
+								child.material[key].dispose();
+							}
+						}
+						child.material.dispose();
+					}
+				}
+			});
+
+			scene.clear();
+		}
+
+		// CAMERA
+		cameraperspectivesettings(args) {
 			const SETTING = args.SETTING;
 			const VALUE = args.VALUE;
-			if(SETTING === 'fov') camera.fov = VALUE;
-			else if(SETTING === 'near') camera.near = VALUE;
+			if (SETTING === 'fov') camera.fov = VALUE;
+			else if (SETTING === 'near') camera.near = VALUE;
 			else camera.far = VALUE;
 		}
-		setcameraposition(args){
+		setcameratransformxyz(args) {
 			const AXIS = args.AXIS;
-			const POSITION = args.POSITION;
-			if(AXIS === 'x') camera.position.x = POSITION;
-			else if(AXIS === 'y') camera.position.y = POSITION;
-			else camera.position.z = POSITION;
+			const VALUE = args.VALUE;
+			const TRANSFORM = args.TRANSFORM;
+			if (TRANSFORM === 'position') {
+				if (AXIS === 'x') camera.position.x = VALUE;
+				else if (AXIS === 'y') camera.position.y = VALUE;
+				else camera.position.z = VALUE;
+			}
+			else {
+				if (AXIS === 'x') camera.rotation.x = toRadians(VALUE);
+				else if (AXIS === 'y') camera.rotation.y = toRadians(VALUE);
+				else camera.rotation.z = toRadians(VALUE);
+			}
 		}
-		setcameratransform(args){
+		setcameratransform(args) {
 			const X = args.X;
 			const Y = args.Y;
 			const Z = args.Z;
 			const TRANSFORM = args.TRANSFORM;
-			if(TRANSFORM === 'POSITION') camera.position.set(X, Y, Z);
-			else if(TRANSFORM === 'ROTATION') camera.rotation.set(toRadians(X), toRadians(Y), toRadians(Z));
+			if (TRANSFORM === 'position') camera.position.set(X, Y, Z);
+			else camera.rotation.set(toRadians(X), toRadians(Y), toRadians(Z));
 		}
-		changecameraposition(args){
-			const POSITIONX = args.POSITIONX;
-			const POSITIONY = args.POSITIONY;
-			const POSITIONZ = args.POSITIONZ;
-			camera.position.x += POSITIONX;
-			camera.position.y += POSITIONY;
-			camera.position.z += POSITIONZ;
+		changecameratransform(args) {
+			const TRANSFORM = args.TRANSFORM;
+			const X = args.X;
+			const Y = args.Y;
+			const Z = args.Z;
+			if (TRANSFORM === 'position') {
+				camera.position.x += X;
+				camera.position.y += Y;
+				camera.position.z += Z;
+			}
+			else {
+				camera.rotation.x += toRadians(X);
+				camera.rotation.y += toRadians(Y);
+				camera.rotation.z += toRadians(Z);
+			}
 		}
-		
-		setposition(args){
-			const OBJECT = objects.get(args.OBJECT);
-			const AXIS = args.AXIS;
-			const POSITION = args.POSITION;
 
-			if(AXIS === 'x') OBJECT.position.x = POSITION;
-			else if(AXIS === 'y') OBJECT.position.y = POSITION;
-			else OBJECT.position.z = POSITION;
+		// OBJECTS
+		setpositiontransformxyz(args) {
+			const OBJECT = objects.get(args.OBJECT);
+			const AXIS = args.AXIS;
+			const VALUE = args.VALUE;
+			const TRANSFORM = args.TRANSFORM;
+			if (TRANSFORM === 'position') {
+				if (AXIS === 'x') OBJECT.position.x = VALUE;
+				else if (AXIS === 'y') OBJECT.position.y = VALUE;
+				else OBJECT.position.z = VALUE;
+			}
+			else if (TRANSFORM === 'rotation') {
+				if (AXIS === 'x') OBJECT.rotation.x = toRadians(VALUE);
+				else if (AXIS === 'y') OBJECT.rotation.y = toRadians(VALUE);
+				else OBJECT.rotation.z = toRadians(VALUE);
+			}
+			else {
+				if (AXIS === 'x') OBJECT.scale.x = VALUE;
+				else if (AXIS === 'y') OBJECT.scale.y = VALUE;
+				else OBJECT.scale.z = VALUE;
+			}
 		}
-		setobjecttransform(args){
+		setobjecttransform(args) {
 			const OBJECT = objects.get(args.OBJECT);
 			const X = args.X;
 			const Y = args.Y;
 			const Z = args.Z;
 			const TRANSFORM = args.TRANSFORM;
-			if(TRANSFORM === 'POSITION') OBJECT.position.set(X, Y, Z);
-			else if(TRANSFORM === 'ROTATION') OBJECT.rotation.set(toRadians(X), toRadians(Y), toRadians(Z));
+			if (TRANSFORM === 'position') OBJECT.position.set(X, Y, Z);
+			else if (TRANSFORM === 'rotation') OBJECT.rotation.set(toRadians(X), toRadians(Y), toRadians(Z));
 			else OBJECT.scale.set(X, Y, Z);
 		}
-		changeobjectposition(args){
+		changeobjecttransform(args) {
 			const OBJECT = objects.get(args.OBJECT);
-			const POSITIONX = args.POSITIONX;
-			const POSITIONY = args.POSITIONY;
-			const POSITIONZ = args.POSITIONZ;
-			OBJECT.position.x += POSITIONX;
-			OBJECT.position.y += POSITIONY;
-			OBJECT.position.z += POSITIONZ;
+			const TRANSFORM = args.TRANSFORM;
+			const X = args.X;
+			const Y = args.Y;
+			const Z = args.Z;
+			if(TRANSFORM === 'position'){
+				OBJECT.position.x += X;
+				OBJECT.position.y += Y;
+				OBJECT.position.z += Z;
+			}
+			else if(TRANSFORM === 'rotation'){
+				OBJECT.rotation.x += toRadians(X);
+				OBJECT.rotation.y += toRadians(Y);
+				OBJECT.rotation.z += toRadians(Z);
+			}
 		}
 
-
-		startTick(){
+		// TICKS
+		startTick() {
 			runtime.startHats(`min3d_tick`);
 
 			redraw();
 		}
-		tick(){}
+		tick() { }
 	}
 	Scratch.extensions.register(new min3d());
 })(Scratch);
