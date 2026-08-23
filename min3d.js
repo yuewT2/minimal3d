@@ -445,7 +445,6 @@
 			postQuad = null;
 			postInitialized = false;
 
-			// Your existing scene disposal...
 			scene.traverse(function (child) {
 				if (child.geometry) child.geometry.dispose();
 
