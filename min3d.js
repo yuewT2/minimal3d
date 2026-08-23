@@ -98,19 +98,93 @@
 	threeRenderer.setSize(screenNativeSize[0], screenNativeSize[1]);
 	threeRenderer.setClearAlpha(0);
 
-	// SCENE SETUP
-	let objects = new Map();
-	let materials = new Map();
-	let textures = new Map();
-	let lights = new Map();
-	let shaders = new Map();
+	// SCENE SETUP AND POST PROCESSING SETUP
+	const objects = new Map();
+	const materials = new Map();
+	const textures = new Map();
+	const lights = new Map();
+	const shaders = new Map();
+
+	const postShaders = new Map();
+	const postEffects = new Map();
+
+	let postInitialized = false;
+	let postScene = null;
+	let postCamera = null;
+	let postQuad = null;
+	let postTargetA = null;
+	let postTargetB = null;
+
+	function ensurePostProcessing() {
+		if (postInitialized) return;
+
+		postInitialized = true;
+
+		postScene = new THREE.Scene();
+		postCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+		postQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), null);
+		postScene.add(postQuad);
+
+		const width = screenNativeSize[0];
+		const height = screenNativeSize[1];
+
+		postTargetA = new THREE.WebGLRenderTarget(width, height, { depthBuffer: false, stencilBuffer: false });
+
+		postTargetB = new THREE.WebGLRenderTarget(width, height, { depthBuffer: false, stencilBuffer: false });
+	}
+
+	// NEED HELP HERE:
+	// I think that this is unoptimized right, if anyone knows how to optimize this, please let me know!
+	function drawPostProcessing(activeEffects) {
+		ensurePostProcessing();
+
+		threeRenderer.setRenderTarget(postTargetA);
+		threeRenderer.clear();
+		threeRenderer.render(scene, camera);
+
+		let input = postTargetA;
+		let output = postTargetB;
+
+		for (let i = 0; i < activeEffects.length; i++) {
+			const effect = activeEffects[i];
+			const material = effect.material;
+
+			material.uniforms.tDiffuse.value = input.texture;
+
+			if (material.uniforms.time) material.uniforms.time.value = performance.now() / 1000; 
+
+			if (material.uniforms.resolution) material.uniforms.resolution.value.set( threeRenderer.domElement.width, threeRenderer.domElement.height );
+
+			postQuad.material = material;
+
+			const last = i === activeEffects.length - 1;
+
+
+			threeRenderer.setRenderTarget(last ? null : output);
+			threeRenderer.clear();
+			threeRenderer.render(postScene, postCamera);
+
+			if (!last) [input, output] = [output, input]; 
+		}
+	}
 
 	// REDRAWING
 	function redraw() {
 		tickRedraw = true;
-		threeRenderer.render(scene, camera);
+
+		const activeEffects = [];
+
+		for (const effect of postEffects.values()) if (effect.enabled) { activeEffects.push(effect); }
+
+		if (activeEffects.length > 0) drawPostProcessing(activeEffects); 
+		else {
+			threeRenderer.setRenderTarget(null);
+			threeRenderer.render(scene, camera);
+		}
+
 		skin.setContent(threeRenderer.domElement);
 		runtime.requestRedraw();
+
 		tickRedraw = false;
 	}
 	redraw();
@@ -217,17 +291,19 @@
 					{
 						opcode: 'createshader',
 						blockType: Scratch.BlockType.COMMAND,
-						text: 'create shader [SHADER]',
+						text: 'create [SHADERAPPLIES] shader [SHADER]',
 						arguments: {
+							SHADERAPPLIES: { type: Scratch.ArgumentType.STRING, menu: "SHADER_APPLIES" },
 							SHADER: { type: Scratch.ArgumentType.STRING }
 						}
 					},
 					{
 						opcode: 'uploadglsl',
 						blockType: Scratch.BlockType.COMMAND,
-						text: 'set [SHADERTYPE] of [SHADER] code [CODE]',
+						text: 'set [SHADERTYPE] of [SHADERAPPLIES] [SHADER] code [CODE]',
 						arguments: {
 							SHADERTYPE: { type: Scratch.ArgumentType.STRING, menu: 'SHADER_TYPE' },
+							SHADERAPPLIES: { type: Scratch.ArgumentType.STRING, menu: 'SHADER_APPLIES' },
 							SHADER: { type: Scratch.ArgumentType.STRING },
 							CODE: { type: Scratch.ArgumentType.STRING }
 						}
@@ -244,24 +320,30 @@
 					{
 						opcode: 'setuniform',
 						blockType: Scratch.BlockType.COMMAND,
-						text: 'set [TYPE] uniform [UNIFORM] of material [MATERIAL] to [VALUE]',
+						text: 'set [TYPE] uniform [UNIFORM] of [MATERIAL] to [VALUE]',
 						arguments: {
-							TYPE: {
-								type: Scratch.ArgumentType.STRING,
-								menu: 'UNIFORM_TYPES'
-							},
-							UNIFORM: {
-								type: Scratch.ArgumentType.STRING,
-								defaultValue: 'time'
-							},
-							MATERIAL: {
-								type: Scratch.ArgumentType.STRING,
-								defaultValue: 'MyMaterial'
-							},
-							VALUE: {
-								type: Scratch.ArgumentType.STRING,
-								defaultValue: '0'
-							}
+							TYPE: { type: Scratch.ArgumentType.STRING, menu: 'UNIFORM_TYPES' },
+							UNIFORM: { type: Scratch.ArgumentType.STRING, defaultValue: 'time' },
+							MATERIAL: { type: Scratch.ArgumentType.STRING, defaultValue: 'MyMaterial' },
+							VALUE: { type: Scratch.ArgumentType.STRING, defaultValue: '0' }
+						}
+					},
+					{
+						opcode: 'createposteffect',
+						blockType: Scratch.BlockType.COMMAND,
+						text: 'create post effect [EFFECT] with shader [SHADER]',
+						arguments: {
+							EFFECT: { type: Scratch.ArgumentType.STRING },
+							SHADER: { type: Scratch.ArgumentType.STRING }
+						}
+					},
+					{
+						opcode: 'enabledisableposteffect',
+						blockType: Scratch.BlockType.COMMAND,
+						text: '[TURN] post effect [EFFECT]',
+						arguments: {
+							TURN: { type: Scratch.ArgumentType.STRING, menu: 'ENABLE_DISABLE' },
+							EFFECT: { type: Scratch.ArgumentType.STRING }
 						}
 					},
 					{
@@ -323,17 +405,47 @@
 					AXIS: { acceptReporters: true, items: ['x', 'y', 'z'] },
 					SHADER_TYPE: { acceptReporters: true, items: ['fragment', 'vertex'] },
 					UNIFORM_TYPES: { acceptReporters: true, items: ['float', 'vec2', 'vec3', 'vec4', 'texture'] },
+					SHADER_APPLIES: { acceptReporters: true, items: ['regular', 'post-processing'] },
+					ENABLE_DISABLE: { acceptReporters: true, items: ['enable', 'disable'] }
 				}
 			};
 		}
 
 		resetscene() {
 			objects.clear();
-			textures.clear();
 			materials.clear();
+			textures.clear();
 			lights.clear();
 			shaders.clear();
 
+			for (const effect of postEffects.values()) {
+				effect.material.dispose();
+			}
+
+			postEffects.clear();
+			postShaders.clear();
+
+			if (postQuad) {
+				postQuad.geometry.dispose();
+				postQuad.material = null;
+			}
+
+			if (postTargetA) {
+				postTargetA.dispose();
+				postTargetA = null;
+			}
+
+			if (postTargetB) {
+				postTargetB.dispose();
+				postTargetB = null;
+			}
+
+			postScene = null;
+			postCamera = null;
+			postQuad = null;
+			postInitialized = false;
+
+			// Your existing scene disposal...
 			scene.traverse(function (child) {
 				if (child.geometry) child.geometry.dispose();
 
@@ -341,18 +453,26 @@
 					if (Array.isArray(child.material)) {
 						for (let i = 0; i < child.material.length; i++) {
 							for (let key in child.material[i]) {
-								if (child.material[i][key] && child.material[i][key].isTexture) {
+								if (
+									child.material[i][key] &&
+									child.material[i][key].isTexture
+								) {
 									child.material[i][key].dispose();
 								}
 							}
+
 							child.material[i].dispose();
 						}
 					} else {
 						for (let key in child.material) {
-							if (child.material[key] && child.material[key].isTexture) {
+							if (
+								child.material[key] &&
+								child.material[key].isTexture
+							) {
 								child.material[key].dispose();
 							}
 						}
+
 						child.material.dispose();
 					}
 				}
@@ -475,34 +595,75 @@
 
 		// SHADERS
 		createshader(args) {
-			shaders.set(args.SHADER, {
-				vertex: '',
-				fragment: '',
-				uniforms: {}
-			});
+			if (args.SHADERAPPLIES === 'regular') shaders.set(args.SHADER, { vertex: '', fragment: '', uniforms: {} });
+			else postShaders.set(args.SHADER, { fragment: '', uniforms: {} }); 
 		}
 		uploadglsl(args) {
-			const SHADER = shaders.get(args.SHADER);
+			let SHADER;
 
-			if (args.SHADERTYPE === 'fragment') {
+			if (args.SHADERAPPLIES === 'regular') {
+				SHADER = shaders.get(args.SHADER);
+
+				if (args.SHADERTYPE === 'fragment') SHADER.fragment = args.CODE; 
+				else SHADER.vertex = args.CODE; 
+			} 
+			else {
+				SHADER = postShaders.get(args.SHADER);
+
 				SHADER.fragment = args.CODE;
-			} else {
-				SHADER.vertex = args.CODE;
 			}
 		}
 		creatematerial(args) {
 			const SHADER = shaders.get(args.SHADER);
 			if (!SHADER) return;
 
-			const MATERIAL = new THREE.ShaderMaterial({
-				vertexShader: SHADER.vertex,
-				fragmentShader: SHADER.fragment,
-				uniforms: {}
-			});
+			const MATERIAL = new THREE.ShaderMaterial({ vertexShader: SHADER.vertex, fragmentShader: SHADER.fragment, uniforms: {} });
 
 			materials.set(args.MATERIAL, MATERIAL);
 		}
+		createposteffect(args) {
+			const SHADER = postShaders.get(args.SHADER);
 
+			const MATERIAL = new THREE.ShaderMaterial({
+				uniforms: {
+					tDiffuse: { value: null },
+
+					resolution: { value: new THREE.Vector2(screenNativeSize[0], screenNativeSize[1]) },
+
+					time: { value: 0 },
+
+					...SHADER.uniforms
+				},
+
+				vertexShader: `
+					varying vec2 vUv;
+
+					void main() {
+						vUv = uv;
+
+						gl_Position = vec4(position, 1.0);
+					}
+				`,
+
+				fragmentShader: `
+					uniform sampler2D tDiffuse;
+					uniform vec2 resolution;
+					uniform float time;
+
+					varying vec2 vUv;
+
+					${SHADER.fragment}
+				`
+			});
+
+			postEffects.set(args.EFFECT, { material: MATERIAL, enabled: true });
+		}
+		enabledisableposteffect(args) {
+			const EFFECT = postEffects.get(args.EFFECT);
+
+			if (args.TURN === 'enable') EFFECT.enabled = true;
+			else EFFECT.enabled = false;
+		}
 		applymaterial(args) {
 			const MATERIAL = materials.get(args.MATERIAL);
 			const OBJECT = objects.get(args.OBJECT);
@@ -511,26 +672,64 @@
 
 			OBJECT.material = MATERIAL;
 		}
-
 		setuniform(args) {
+			const NAME = args.UNIFORM;
+			const TYPE = args.TYPE;
+			const VALUE = args.VALUE;
+
+			let uniforms = null;
+
 			const MATERIAL = materials.get(args.MATERIAL);
 
-			const UNIFORM = MATERIAL.uniforms[args.UNIFORM];
+			if (MATERIAL) {
+				uniforms = MATERIAL.uniforms;
+			}
 
-			switch (args.TYPE) {
-				case 'float':
-					UNIFORM.value = Scratch.Cast.toNumber(args.VALUE);
-					break;
+			const EFFECT = postEffects.get(args.MATERIAL);
 
-				case 'vec2':
-				case 'vec3':
-				case 'vec4':
-					UNIFORM.value = args.VALUE;
-					break;
+			if (!uniforms && EFFECT) uniforms = EFFECT.material.uniforms;
 
-				case 'texture':
-					UNIFORM.value = textures.get(args.VALUE);
+			switch (TYPE) {
+				case 'float': {
+					const value = Scratch.Cast.toNumber(VALUE);
+
+					if (!uniforms[NAME]) uniforms[NAME] = { value };
+					else uniforms[NAME].value = value;
+
 					break;
+				}
+
+				case 'vec2': {
+					if (!uniforms[NAME]) uniforms[NAME] = { value: VALUE instanceof THREE.Vector2 ? VALUE.clone() : new THREE.Vector2(0, 0) };
+					else uniforms[NAME].value = VALUE;
+
+					break;
+				}
+
+				case 'vec3': {
+					if (!uniforms[NAME]) uniforms[NAME] = { value: VALUE instanceof THREE.Vector3 ? VALUE.clone() : new THREE.Vector3(0, 0, 0) };
+					else uniforms[NAME].value = VALUE;
+
+					break;
+				}
+
+				case 'vec4': {
+					if (!uniforms[NAME]) uniforms[NAME] = { value: VALUE instanceof THREE.Vector4 ? VALUE.clone() : new THREE.Vector4(0, 0, 0, 0) };
+					else uniforms[NAME].value = VALUE;
+
+					break;
+				}
+
+				case 'texture': {
+					const texture = textures.get(VALUE);
+
+					if (!texture) return;
+
+					if (!uniforms[NAME]) uniforms[NAME] = { value: texture }
+					else uniforms[NAME].value = texture;
+
+					break;
+				}
 			}
 		}
 
