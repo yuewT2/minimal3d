@@ -14,6 +14,8 @@
 	// LIBRARIES
 	const THREE = await import("https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js");
 
+	const textureLoader = new THREE.TextureLoader();
+
 	// CANVAS SETUP
 	const DRAWABLE_GROUP_NAME = "min3d";
 	const DRAW_BEFORE = "pen";
@@ -80,9 +82,8 @@
 	renderer.updateDrawableSkinId(drawableId, skinId);
 
 	const drawOriginal = renderer.draw;
-	let tickRedraw = false;
 	renderer.draw = function () {
-		if (this.dirty || tickRedraw) redraw();
+		if (this.dirty) redraw();
 		drawOriginal.call(this);
 	}
 
@@ -151,9 +152,9 @@
 
 			material.uniforms.tDiffuse.value = input.texture;
 
-			if (material.uniforms.time) material.uniforms.time.value = performance.now() / 1000; 
+			if (material.uniforms.time) material.uniforms.time.value = performance.now() / 1000;
 
-			if (material.uniforms.resolution) material.uniforms.resolution.value.set( threeRenderer.domElement.width, threeRenderer.domElement.height );
+			if (material.uniforms.resolution) material.uniforms.resolution.value.set(threeRenderer.domElement.width, threeRenderer.domElement.height);
 
 			postQuad.material = material;
 
@@ -164,28 +165,30 @@
 			threeRenderer.clear();
 			threeRenderer.render(postScene, postCamera);
 
-			if (!last) [input, output] = [output, input]; 
+			if (!last) [input, output] = [output, input];
 		}
 	}
 
 	// REDRAWING
 	function redraw() {
-		tickRedraw = true;
-
 		const activeEffects = [];
 
-		for (const effect of postEffects.values()) if (effect.enabled) { activeEffects.push(effect); }
+		for (const effect of postEffects.values()) {
+			if (effect.enabled) {
+				activeEffects.push(effect);
+			}
+		}
 
-		if (activeEffects.length > 0) drawPostProcessing(activeEffects); 
-		else {
+		if (activeEffects.length > 0) {
+			drawPostProcessing(activeEffects);
+		} else {
 			threeRenderer.setRenderTarget(null);
 			threeRenderer.render(scene, camera);
 		}
 
 		skin.setContent(threeRenderer.domElement);
-		runtime.requestRedraw();
 
-		tickRedraw = false;
+		runtime.requestRedraw();
 	}
 	redraw();
 
@@ -318,14 +321,43 @@
 						}
 					},
 					{
+						opcode: 'changematerialproperty',
+						blockType: Scratch.BlockType.COMMAND,
+						text: 'change [PROPERTY] of [MATERIAL] to [VALUE]',
+						arguments: {
+							PROPERTY: { type: Scratch.ArgumentType.STRING, menu: 'MATERIAL_PROPERTIES' },
+							MATERIAL: { type: Scratch.ArgumentType.STRING, defaultValue: 'Material' },
+							VALUE: { type: Scratch.ArgumentType.STRING, defaultValue: '' }
+						}
+					},
+					{
 						opcode: 'setuniform',
 						blockType: Scratch.BlockType.COMMAND,
 						text: 'set [TYPE] uniform [UNIFORM] of [MATERIAL] to [VALUE]',
 						arguments: {
 							TYPE: { type: Scratch.ArgumentType.STRING, menu: 'UNIFORM_TYPES' },
 							UNIFORM: { type: Scratch.ArgumentType.STRING, defaultValue: 'time' },
-							MATERIAL: { type: Scratch.ArgumentType.STRING, defaultValue: 'MyMaterial' },
+							MATERIAL: { type: Scratch.ArgumentType.STRING, defaultValue: 'Material' },
 							VALUE: { type: Scratch.ArgumentType.STRING, defaultValue: '0' }
+						}
+					},
+					{
+						opcode: 'adduniformlib',
+						blockType: Scratch.BlockType.COMMAND,
+						text: 'add uniform library [LIBRARY] to [SHADER]',
+						arguments: {
+							LIBRARY: { type: Scratch.ArgumentType.STRING, menu: 'UNIFORM_LIBS' },
+							SHADER: { type: Scratch.ArgumentType.STRING, defaultValue: 'shader' }
+						}
+					},
+					{
+						opcode: 'addshaderchunk',
+						blockType: Scratch.BlockType.COMMAND,
+						text: 'add [SHADERTYPE] shader chunk [CHUNK] to [SHADER]',
+						arguments: {
+							SHADERTYPE: { type: Scratch.ArgumentType.STRING, menu: 'SHADER_TYPE' },
+							CHUNK: { type: Scratch.ArgumentType.STRING, menu: 'SHADER_CHUNKS' },
+							SHADER: { type: Scratch.ArgumentType.STRING, defaultValue: 'shader' }
 						}
 					},
 					{
@@ -353,6 +385,15 @@
 						arguments: {
 							MATERIAL: { type: Scratch.ArgumentType.STRING },
 							OBJECT: { type: Scratch.ArgumentType.STRING }
+						}
+					},
+					{
+						opcode: 'texture',
+						blockType: Scratch.BlockType.COMMAND,
+						text: 'create texture [TEXTURENAME] from costume [COSTUME]',
+						arguments: {
+							TEXTURENAME: { type: Scratch.ArgumentType.STRING },
+							COSTUME: { type: Scratch.ArgumentType.COSTUME },
 						}
 					},
 					{
@@ -404,6 +445,17 @@
 					OBJECT_TRANSFORMS: { acceptReporters: true, items: ['position', 'rotation', 'scale'] },
 					AXIS: { acceptReporters: true, items: ['x', 'y', 'z'] },
 					SHADER_TYPE: { acceptReporters: true, items: ['fragment', 'vertex'] },
+					MATERIAL_PROPERTIES: { acceptReporters: true, items: ['transparent', 'opacity', 'alphaTest', 'depthTest', 'depthWrite', 'colorWrite', 'blending', 'blendSrc', 'blendDst', 'blendEquation', 'blendSrcAlpha', 'blendDstAlpha', 'blendEquationAlpha', 'side', 'vertexColors', 'wireframe', 'wireframeLinewidth', 'fog', 'lights', 'clipping', 'toneMapped', 'dithering', 'flatShading', 'polygonOffset', 'polygonOffsetFactor', 'polygonOffsetUnits'] },
+					UNIFORM_LIBS: { acceptReporters: true, items: ['aomap', 'bumpmap', 'common', 'displacementmap', 'emissivemap', 'envmap', 'fog', 'gradientmap', 'lightmap', 'lights', 'metalnessmap', 'normalmap', 'points', 'roughnessmap', 'specularmap', 'sprite'] },
+					SHADER_CHUNKS: {
+						acceptReporters: true, items: [
+							'alphahash_fragment', 'alphahash_pars_fragment', 'alphamap_fragment', 'alphamap_pars_fragment', 'alphatest_fragment', 'alphatest_pars_fragment', 'aomap_fragment', 'aomap_pars_fragment', 'batching_pars_vertex', 'batching_vertex', 'begin_vertex', 'beginnormal_vertex', 'bsdfs', 'iridescence_fragment', 'bumpmap_pars_fragment', 'clipping_planes_fragment', 'clipping_planes_pars_fragment', 'clipping_planes_pars_vertex', 'clipping_planes_vertex', 'color_fragment', 'color_pars_fragment', 'color_pars_vertex', 'color_vertex', 'common', 'cube_uv_reflection_fragment', 'defaultnormal_vertex', 'displacementmap_pars_vertex', 'displacementmap_vertex', 'emissivemap_fragment', 'emissivemap_pars_fragment',
+							'colorspace_fragment', 'colorspace_pars_fragment', 'envmap_fragment', 'envmap_common_pars_fragment', 'envmap_pars_fragment', 'envmap_pars_vertex', 'envmap_physical_pars_fragment', 'envmap_vertex', 'fog_vertex', 'fog_pars_vertex', 'fog_fragment', 'fog_pars_fragment', 'gradientmap_pars_fragment', 'lightmap_pars_fragment', 'lights_lambert_fragment', 'lights_lambert_pars_fragment', 'lights_pars_begin', 'lights_toon_fragment', 'lights_toon_pars_fragment', 'lights_phong_fragment', 'lights_phong_pars_fragment', 'lights_physical_fragment', 'lights_physical_pars_fragment', 'lights_fragment_begin', 'lights_fragment_maps', 'lights_fragment_end', 'lightprobes_pars_fragment', 'logdepthbuf_fragment', 'logdepthbuf_pars_fragment', 'logdepthbuf_pars_vertex', 'logdepthbuf_vertex', 'map_fragment', 'map_pars_fragment',
+							'map_particle_fragment', 'map_particle_pars_fragment', 'metalnessmap_fragment', 'metalnessmap_pars_fragment', 'morphinstance_vertex', 'morphcolor_vertex', 'morphnormal_vertex', 'morphtarget_pars_vertex', 'morphtarget_vertex', 'normal_fragment_begin', 'normal_fragment_maps', 'normal_pars_fragment', 'normal_pars_vertex', 'normal_vertex', 'normalmap_pars_fragment', 'clearcoat_normal_fragment_begin', 'clearcoat_normal_fragment_maps', 'clearcoat_pars_fragment', 'iridescence_pars_fragment', 'opaque_fragment', 'packing', 'premultiplied_alpha_fragment', 'project_vertex', 'dithering_fragment', 'dithering_pars_fragment', 'roughnessmap_fragment', 'roughnessmap_pars_fragment', 'shadowmap_pars_fragment', 'shadowmap_pars_vertex', 'shadowmap_vertex', 'shadowmask_pars_fragment', 'skinbase_vertex', 'skinning_pars_vertex',
+							'skinning_vertex', 'skinnormal_vertex', 'specularmap_fragment', 'specularmap_pars_fragment', 'tonemapping_fragment', 'tonemapping_pars_fragment', 'transmission_fragment', 'transmission_pars_fragment', 'uv_pars_fragment', 'uv_pars_vertex', 'uv_vertex', 'worldpos_vertex', 'background_vert', 'background_frag', 'backgroundCube_vert', 'backgroundCube_frag', 'cube_vert', 'cube_frag', 'depth_vert', 'depth_frag', 'distance_vert', 'distance_frag', 'equirect_vert', 'equirect_frag', 'linedashed_vert', 'linedashed_frag', 'meshbasic_vert', 'meshbasic_frag', 'meshlambert_vert', 'meshlambert_frag', 'meshmatcap_vert', 'meshmatcap_frag',
+							'meshnormal_vert', 'meshnormal_frag', 'meshphong_vert', 'meshphong_frag', 'meshphysical_vert', 'meshphysical_frag', 'meshtoon_vert', 'meshtoon_frag', 'points_vert', 'points_frag', 'shadow_vert', 'shadow_frag', 'sprite_vert', 'sprite_frag'
+						]
+					},
 					UNIFORM_TYPES: { acceptReporters: true, items: ['float', 'vec2', 'vec3', 'vec4', 'texture'] },
 					SHADER_APPLIES: { acceptReporters: true, items: ['regular', 'post-processing'] },
 					ENABLE_DISABLE: { acceptReporters: true, items: ['enable', 'disable'] }
@@ -594,8 +646,8 @@
 
 		// SHADERS
 		createshader(args) {
-			if (args.SHADERAPPLIES === 'regular') shaders.set(args.SHADER, { vertex: '', fragment: '', uniforms: {} });
-			else postShaders.set(args.SHADER, { fragment: '', uniforms: {} }); 
+			if (args.SHADERAPPLIES === 'regular') shaders.set(args.SHADER, { vertex: '', fragment: '', uniforms: {}, vertexChunks: [], fragmentChunks: [], uniformLibs: [] });
+			else postShaders.set(args.SHADER, { fragment: '', uniforms: {} });
 		}
 		uploadglsl(args) {
 			let SHADER;
@@ -603,20 +655,96 @@
 			if (args.SHADERAPPLIES === 'regular') {
 				SHADER = shaders.get(args.SHADER);
 
-				if (args.SHADERTYPE === 'fragment') SHADER.fragment = args.CODE; 
-				else SHADER.vertex = args.CODE; 
-			} 
+				if (args.SHADERTYPE === 'fragment') SHADER.fragment = args.CODE;
+				else SHADER.vertex = args.CODE;
+			}
 			else {
 				SHADER = postShaders.get(args.SHADER);
 
 				SHADER.fragment = args.CODE;
 			}
 		}
-		creatematerial(args) {
+		adduniformlib(args) {
 			const SHADER = shaders.get(args.SHADER);
 			if (!SHADER) return;
 
-			const MATERIAL = new THREE.ShaderMaterial({ vertexShader: SHADER.vertex, fragmentShader: SHADER.fragment, uniforms: {} });
+			const LIBRARY = THREE.UniformsLib[args.LIBRARY];
+			if (!LIBRARY) return;
+
+			if (!SHADER.uniformLibs.includes(args.LIBRARY)) {
+				SHADER.uniformLibs.push(args.LIBRARY);
+			}
+		}
+		addshaderchunk(args) {
+			const SHADER = shaders.get(args.SHADER);
+			if (!SHADER) return;
+
+			const CHUNK = args.CHUNK;
+
+			if (!THREE.ShaderChunk[CHUNK]) return;
+
+			let LIST;
+
+			if (args.SHADERTYPE === 'vertex') {
+				LIST = SHADER.vertexChunks;
+			} else {
+				LIST = SHADER.fragmentChunks;
+			}
+
+			if (!LIST.includes(CHUNK)) {
+				LIST.push(CHUNK);
+			}
+		}
+		creatematerial(args) {
+			const SHADER = shaders.get(args.SHADER);
+
+			const UNIFORMS = [
+				SHADER.uniforms
+			];
+
+			for (const LIBRARY of SHADER.uniformLibs) {
+				const UNIFORM_LIBRARY = THREE.UniformsLib[LIBRARY];
+
+				if (UNIFORM_LIBRARY) {
+					UNIFORMS.push(UNIFORM_LIBRARY);
+				}
+			}
+
+			let VERTEX_INCLUDES = '';
+
+			for (const CHUNK of SHADER.vertexChunks) {
+				VERTEX_INCLUDES += `#include <${CHUNK}>\n`;
+			}
+
+			let FRAGMENT_INCLUDES = '';
+
+			for (const CHUNK of SHADER.fragmentChunks) {
+				FRAGMENT_INCLUDES += `#include <${CHUNK}>\n`;
+			}
+
+			const MATERIAL = new THREE.ShaderMaterial({
+				uniforms: THREE.UniformsUtils.merge(UNIFORMS),
+
+				vertexShader: `
+			${VERTEX_INCLUDES}
+
+			${SHADER.vertex}
+		`,
+
+				fragmentShader: `
+			${FRAGMENT_INCLUDES}
+
+			${SHADER.fragment}
+		`
+			});
+
+			if (SHADER.uniformLibs.includes('lights')) {
+				MATERIAL.lights = true;
+			}
+
+			if (SHADER.uniformLibs.includes('fog')) {
+				MATERIAL.fog = true;
+			}
 
 			materials.set(args.MATERIAL, MATERIAL);
 		}
@@ -667,8 +795,6 @@
 			const MATERIAL = materials.get(args.MATERIAL);
 			const OBJECT = objects.get(args.OBJECT);
 
-			if (!MATERIAL || !OBJECT) return;
-
 			OBJECT.material = MATERIAL;
 		}
 		setuniform(args) {
@@ -680,44 +806,17 @@
 
 			const MATERIAL = materials.get(args.MATERIAL);
 
-			if (MATERIAL) {
-				uniforms = MATERIAL.uniforms;
-			}
+			if (MATERIAL) uniforms = MATERIAL.uniforms; 
 
 			const EFFECT = postEffects.get(args.MATERIAL);
 
 			if (!uniforms && EFFECT) uniforms = EFFECT.material.uniforms;
 
 			switch (TYPE) {
-				case 'float': {
-					const value = Scratch.Cast.toNumber(VALUE);
-
-					if (!uniforms[NAME]) uniforms[NAME] = { value };
-					else uniforms[NAME].value = value;
-
-					break;
-				}
-
-				case 'vec2': {
-					if (!uniforms[NAME]) uniforms[NAME] = { value: VALUE instanceof THREE.Vector2 ? VALUE.clone() : new THREE.Vector2(0, 0) };
-					else uniforms[NAME].value = VALUE;
-
-					break;
-				}
-
-				case 'vec3': {
-					if (!uniforms[NAME]) uniforms[NAME] = { value: VALUE instanceof THREE.Vector3 ? VALUE.clone() : new THREE.Vector3(0, 0, 0) };
-					else uniforms[NAME].value = VALUE;
-
-					break;
-				}
-
-				case 'vec4': {
-					if (!uniforms[NAME]) uniforms[NAME] = { value: VALUE instanceof THREE.Vector4 ? VALUE.clone() : new THREE.Vector4(0, 0, 0, 0) };
-					else uniforms[NAME].value = VALUE;
-
-					break;
-				}
+				case 'float': const value = Scratch.Cast.toNumber(VALUE); if (!uniforms[NAME]) uniforms[NAME] = { value }; else uniforms[NAME].value = value; break; 
+				case 'vec2': if (!uniforms[NAME]) uniforms[NAME] = { value: VALUE instanceof THREE.Vector2 ? VALUE.clone() : new THREE.Vector2(0, 0) }; else uniforms[NAME].value = VALUE; break; 
+				case 'vec3': if (!uniforms[NAME]) uniforms[NAME] = { value: VALUE instanceof THREE.Vector3 ? VALUE.clone() : new THREE.Vector3(0, 0, 0) }; else uniforms[NAME].value = VALUE; break; 
+				case 'vec4': if (!uniforms[NAME]) uniforms[NAME] = { value: VALUE instanceof THREE.Vector4 ? VALUE.clone() : new THREE.Vector4(0, 0, 0, 0) }; else uniforms[NAME].value = VALUE; break; 
 
 				case 'texture': {
 					const texture = textures.get(VALUE);
@@ -731,7 +830,55 @@
 				}
 			}
 		}
+		changematerialproperty(args) {
+			const MATERIAL = materials.get(args.MATERIAL);
+			let VALUE = args.VALUE;
 
+			if (Scratch.Cast.toString(VALUE).toLowerCase() === 'true') VALUE = true;
+			else if (Scratch.Cast.toString(VALUE).toLowerCase() === 'false') VALUE = false
+			else if (VALUE !== '' && !Number.isNaN(Number(VALUE))) VALUE = Scratch.Cast.toNumber(VALUE);
+
+			switch (args.PROPERTY) {
+				case 'transparent': MATERIAL.transparent = !!VALUE; break;
+				case 'opacity': MATERIAL.opacity = Scratch.Cast.toNumber(VALUE); break;
+				case 'alphaTest': MATERIAL.alphaTest = Scratch.Cast.toNumber(VALUE); break;
+				case 'depthTest': MATERIAL.depthTest = !!VALUE; break;
+				case 'depthWrite': MATERIAL.depthWrite = !!VALUE; break;
+				case 'colorWrite': MATERIAL.colorWrite = !!VALUE; break;
+				case 'blending': MATERIAL.blending = Scratch.Cast.toNumber(VALUE); break;
+				case 'blendSrc': MATERIAL.blendSrc = Scratch.Cast.toNumber(VALUE); break;
+				case 'blendDst': MATERIAL.blendDst = Scratch.Cast.toNumber(VALUE); break;
+				case 'blendEquation': MATERIAL.blendEquation = Scratch.Cast.toNumber(VALUE); break;
+				case 'blendSrcAlpha': MATERIAL.blendSrcAlpha = Scratch.Cast.toNumber(VALUE); break;
+				case 'blendDstAlpha': MATERIAL.blendDstAlpha = Scratch.Cast.toNumber(VALUE); break;
+				case 'blendEquationAlpha': MATERIAL.blendEquationAlpha = Scratch.Cast.toNumber(VALUE); break;
+				case 'side': MATERIAL.side = Scratch.Cast.toNumber(VALUE); break;
+				case 'vertexColors': MATERIAL.vertexColors = !!VALUE; break;
+				case 'wireframe': MATERIAL.wireframe = !!VALUE; break;
+				case 'wireframeLinewidth': MATERIAL.wireframeLinewidth = Scratch.Cast.toNumber(VALUE); break;
+				case 'fog': MATERIAL.fog = !!VALUE; break;
+				case 'lights': MATERIAL.lights = !!VALUE; break;
+				case 'clipping': MATERIAL.clipping = !!VALUE; break;
+				case 'toneMapped': MATERIAL.toneMapped = !!VALUE; break;
+				case 'dithering': MATERIAL.dithering = !!VALUE; break;
+				case 'flatShading': MATERIAL.flatShading = !!VALUE; break;
+				case 'polygonOffset': MATERIAL.polygonOffset = !!VALUE; break;
+				case 'polygonOffsetFactor': MATERIAL.polygonOffsetFactor = Scratch.Cast.toNumber(VALUE); break;
+				case 'polygonOffsetUnits': MATERIAL.polygonOffsetUnits = Scratch.Cast.toNumber(VALUE); break;
+			}
+
+			MATERIAL.needsUpdate = true;
+		}
+		texture(args, util) {
+			const TARGET = util.target;
+			const TEMP = args.COSTUME;
+			const COSTUMENAME = TEMP.toString();
+			const COSTUMEINDEX = TARGET.getCostumeIndexByName(COSTUMENAME);
+			const COSTUME = TARGET.sprite.costumes[COSTUMEINDEX];
+			const DATAURI = COSTUME.asset.encodeDataURI();
+			const TEXTURE = textureLoader.load(DATAURI)
+			textures.set(args.TEXTURENAME, TEXTURE)
+		}
 		vector2(args) {
 			return new THREE.Vector2(args.x, args.y);
 		}
@@ -745,10 +892,11 @@
 		// TICKS
 		startTick() {
 			runtime.startHats(`min3d_tick`);
-
+		}
+		tick() {
+			runtime.requestRedraw();
 			redraw();
 		}
-		tick() { }
 	}
 	Scratch.extensions.register(new min3d());
 })(Scratch);
